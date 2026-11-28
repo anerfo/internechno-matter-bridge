@@ -1,0 +1,11 @@
+services:
+  intertechno-matter-bridge:
+    build: .
+    container_name: intertechno-matter-bridge
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - BRIDGE_CONFIG=/app/config/config.yaml
+    volumes:
+      - ./config:/app/config
+      - ./data:/app/data
