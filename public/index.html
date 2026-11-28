@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Intertechno ITGW-433 · Matter Bridge</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">IT</div>
+        <div>
+          <h1>ITGW-433</h1>
+          <p>Matter Bridge</p>
+        </div>
+      </div>
+      <div class="pills">
+        <span id="pill-bridge" class="pill">Bridge …</span>
+        <span id="pill-gateway" class="pill">Gateway …</span>
+        <span id="pill-matter" class="pill">Matter …</span>
+      </div>
+    </header>
+
+    <main>
+      <div id="banner" class="banner hidden"></div>
+
+      <nav class="tabs">
+        <button type="button" class="tab active" data-tab="status">Status</button>
+        <button type="button" class="tab" data-tab="config">Konfiguration</button>
+      </nav>
+
+      <section id="tab-status" class="tab-panel active">
+        <div class="grid">
+          <article class="card">
+            <div class="card-head">
+              <h2>Bridge</h2>
+              <span id="bridge-state" class="badge">…</span>
+            </div>
+            <dl class="facts">
+              <div><dt>Laufzeit</dt><dd id="uptime">–</dd></div>
+              <div><dt>Konfiguration</dt><dd id="config-path">–</dd></div>
+              <div><dt>Endpunkte</dt><dd id="endpoint-count">–</dd></div>
+            </dl>
+            <div class="actions">
+              <button type="button" id="restart-btn" class="secondary">Bridge neu starten</button>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Gateway</h2>
+              <span id="gateway-state" class="badge">…</span>
+            </div>
+            <dl class="facts">
+              <div><dt>Adresse</dt><dd id="gateway-address">–</dd></div>
+              <div><dt>Letzter Befehl</dt><dd id="last-command">–</dd></div>
+              <div><dt>Antwortzeit</dt><dd id="last-rtt">–</dd></div>
+            </dl>
+            <div class="actions">
+              <button type="button" id="status-discover-btn" class="secondary">Gateway suchen</button>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Matter</h2>
+              <span id="matter-state" class="badge">…</span>
+            </div>
+            <dl class="facts">
+              <div><dt>Port</dt><dd id="matter-port">–</dd></div>
+              <div><dt>Pairing-Code</dt><dd id="pairing-code">–</dd></div>
+              <div><dt>Passcode</dt><dd id="passcode">–</dd></div>
+            </dl>
+            <div class="actions">
+              <a id="qr-link" class="button-link hidden" target="_blank" rel="noreferrer">QR-Code öffnen</a>
+            </div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Geräte</h2>
+            <span class="muted">Ein/Aus testen</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Typ</th><th>Code</th><th>Test</th></tr>
+              </thead>
+              <tbody id="device-rows">
+                <tr><td colspan="4" class="muted">Keine Geräte konfiguriert.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article id="discovery-card" class="card hidden">
+          <div class="card-head">
+            <h2>Gefundene Gateways</h2>
+            <span id="discovery-state" class="badge">–</span>
+          </div>
+          <div id="discovery-results" class="candidates"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Ereignisse</h2>
+            <span class="muted">Neueste zuerst</span>
+          </div>
+          <ol id="events" class="events"></ol>
+        </article>
+      </section>
+
+      <section id="tab-config" class="tab-panel">
+        <form id="config-form" novalidate>
+          <div class="grid">
+            <fieldset class="card">
+              <legend>Gateway</legend>
+              <label>IP-Adresse oder Hostname<input name="gateway.host" placeholder="192.168.178.50" /></label>
+              <div class="two">
+                <label>UDP-Port<input name="gateway.port" type="number" min="1" max="65535" /></label>
+                <label>Antwort-Timeout (ms)<input name="gateway.ackTimeoutMs" type="number" min="0" max="10000" /></label>
+              </div>
+              <button type="button" id="discover-btn" class="secondary">Gateway im Netzwerk suchen</button>
+              <div id="config-discovery" class="candidates compact"></div>
+            </fieldset>
+
+            <fieldset class="card">
+              <legend>Netzwerksuche</legend>
+              <label>CIDR (optional)<input name="discovery.cidr" placeholder="192.168.178.0/24" /></label>
+              <label>Timeout pro Host (ms)<input name="discovery.timeoutMs" type="number" min="50" max="10000" /></label>
+              <p class="hint">Ohne CIDR werden die lokalen /24-Netze der nicht-internen Interfaces durchsucht.</p>
+            </fieldset>
+          </div>
+
+          <fieldset class="card">
+            <legend>Matter</legend>
+            <div class="two">
+              <label>Node-ID<input name="matter.id" /></label>
+              <label>UDP-Port<input name="matter.port" type="number" min="1" max="65535" /></label>
+            </div>
+            <div class="two">
+              <label>Pairing-Passcode<input name="matter.passcode" type="number" /></label>
+              <label>Discriminator<input name="matter.discriminator" type="number" min="0" max="4095" /></label>
+            </div>
+            <div class="two">
+              <label>Vendor-ID<input name="matter.vendorId" type="number" /></label>
+              <label>Product-ID<input name="matter.productId" type="number" /></label>
+            </div>
+            <div class="two">
+              <label>Vendor-Name<input name="matter.vendorName" /></label>
+              <label>Produktname<input name="matter.productName" /></label>
+            </div>
+            <label>Storage-Pfad<input name="matter.storagePath" /></label>
+          </fieldset>
+
+          <fieldset class="card">
+            <legend>Weboberfläche</legend>
+            <div class="two">
+              <label>Bind-Adresse<input name="web.bind" /></label>
+              <label>HTTP-Port<input name="web.port" type="number" min="1" max="65535" /></label>
+            </div>
+            <div class="two">
+              <label>Benutzername (optional)<input name="web.username" autocomplete="username" /></label>
+              <label>Passwort (optional)<input name="web.password" type="password" autocomplete="new-password" /></label>
+            </div>
+            <p class="hint">Änderungen an Bind-Adresse oder HTTP-Port benötigen einen Neustart des Containers/Prozesses.</p>
+          </fieldset>
+
+          <fieldset class="card">
+            <legend>Geräte</legend>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Name</th><th>Typ</th><th>Code</th><th>ID</th><th></th></tr>
+                </thead>
+                <tbody id="config-device-rows"></tbody>
+              </table>
+            </div>
+            <button type="button" id="add-device" class="secondary">Gerät hinzufügen</button>
+          </fieldset>
+
+          <div class="save-bar">
+            <button type="submit" class="primary">Konfiguration speichern</button>
+            <button type="button" id="save-restart-btn" class="secondary hidden">Speichern &amp; Bridge neu starten</button>
+            <span id="save-state" class="muted"></span>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden"></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
