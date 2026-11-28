@@ -1,0 +1,37 @@
+gateway:
+  host: 192.168.178.50
+  port: 49880
+  ackTimeoutMs: 750
+
+matter:
+  id: intertechno-itgw-433-bridge
+  port: 5540
+  passcode: 20202021
+  discriminator: 3840
+  vendorId: 65521
+  productId: 32768
+  vendorName: Intertechno
+  productName: ITGW-433 Matter Bridge
+  storagePath: ./data
+
+web:
+  bind: 0.0.0.0
+  port: 8080
+  # username: admin
+  # password: change-me
+
+discovery:
+  # cidr: 192.168.178.0/24
+  timeoutMs: 350
+
+devices:
+  - id: wohnzimmer-licht
+    name: Wohnzimmer Licht
+    type: light
+    code: A1
+    # initialState: false
+
+  - id: gartensteckdose
+    name: Gartensteckdose
+    type: socket
+    code: B2
