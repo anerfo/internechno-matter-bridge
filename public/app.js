@@ -312,6 +312,8 @@ function renderConfig() {
   setFormValue("gateway.host", config.gateway.host);
   setFormValue("gateway.port", config.gateway.port);
   setFormValue("gateway.ackTimeoutMs", config.gateway.ackTimeoutMs);
+  setFormValue("gateway.repeat", config.gateway.repeat);
+  setFormValue("gateway.gapMs", config.gateway.gapMs);
   setFormValue("matter.id", config.matter.id);
   setFormValue("matter.port", config.matter.port);
   setFormValue("matter.passcode", config.matter.passcode);
@@ -440,6 +442,8 @@ function readFormConfig() {
       host: value("gateway.host"),
       port: number("gateway.port"),
       ackTimeoutMs: number("gateway.ackTimeoutMs"),
+      repeat: number("gateway.repeat"),
+      gapMs: number("gateway.gapMs"),
     },
     matter: {
       id: value("matter.id"),

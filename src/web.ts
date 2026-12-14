@@ -5,7 +5,8 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isBridgeConfigured, isGatewayConfigured, parseConfigDocument, saveConfig } from "./config.js";
 import { runDiscovery } from "./discovery.js";
-import { commandForCode, sendCommand } from "./protocol.js";
+import { commandForCode } from "./protocol.js";
+import { requireSender } from "./sender.js";
 import { addEvent, type RuntimeState } from "./state.js";
 
 export interface WebServerOptions {
@@ -225,12 +226,7 @@ async function handleApi(
 
     const started = Date.now();
     try {
-      const result = await sendCommand(
-        state.config.gateway.host,
-        state.config.gateway.port,
-        command,
-        state.config.gateway.ackTimeoutMs,
-      );
+      const result = await requireSender(state.config.gateway).send(command);
       state.lastCommand = {
         at: started,
         code: body.code.toUpperCase(),

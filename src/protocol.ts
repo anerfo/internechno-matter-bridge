@@ -89,6 +89,14 @@ export interface SendResult {
   rttMs: number;
 }
 
+export interface CommandSenderOptions {
+  host: string;
+  port: number;
+  ackTimeoutMs: number;
+  repeat: number;
+  gapMs: number;
+}
+
 export interface ProbeResult {
   responded: boolean;
   ack: boolean;
@@ -146,6 +154,58 @@ export async function sendCommand(
       timer = setTimeout(() => finish({ ack: false, rttMs: Date.now() - started }), ackTimeoutMs);
     });
   });
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+/**
+ * Serializes all commands to a single gateway and repeats each command.
+ *
+ * The ITGW-433 only transmits in one direction, so a Matter state change is
+ * not proof that the receiver actually switched. Transmitting the same frame
+ * several times (with a pause between bursts) and never sending two commands
+ * at the same time makes switching noticeably more reliable.
+ */
+export class CommandSender {
+  readonly host: string;
+  readonly port: number;
+  readonly ackTimeoutMs: number;
+  readonly repeat: number;
+  readonly gapMs: number;
+
+  private tail: Promise<unknown> = Promise.resolve();
+
+  constructor(options: CommandSenderOptions) {
+    this.host = options.host;
+    this.port = options.port;
+    this.ackTimeoutMs = Math.max(0, Math.floor(options.ackTimeoutMs));
+    this.repeat = Math.max(1, Math.floor(options.repeat));
+    this.gapMs = Math.max(0, Math.floor(options.gapMs));
+  }
+
+  send(command: string): Promise<SendResult> {
+    const run = async (): Promise<SendResult> => {
+      let last: SendResult = { ack: false, rttMs: 0 };
+      for (let attempt = 0; attempt < this.repeat; attempt++) {
+        const isLast = attempt === this.repeat - 1;
+        const timeout = isLast ? this.ackTimeoutMs : Math.min(this.ackTimeoutMs, 150);
+        last = await sendCommand(this.host, this.port, command, timeout);
+        if (this.gapMs > 0) {
+          await wait(this.gapMs);
+        }
+      }
+      return last;
+    };
+
+    const result = this.tail.then(run);
+    this.tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
 }
 
 export async function probeGateway(

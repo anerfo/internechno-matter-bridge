@@ -1,5 +1,6 @@
 import { loadConfig } from "./config.js";
-import { commandForCode, sendCommand } from "./protocol.js";
+import { commandForCode } from "./protocol.js";
+import { requireSender } from "./sender.js";
 
 const [codeArg, actionArg] = process.argv.slice(2);
 
@@ -12,5 +13,5 @@ const configPath = process.env.BRIDGE_CONFIG ?? "config.yaml";
 const config = await loadConfig(configPath);
 const command = commandForCode(codeArg, actionArg === "on");
 
-await sendCommand(config.gateway.host, config.gateway.port ?? 49880, command);
-console.log(`Sent ${codeArg.toUpperCase()} ${actionArg.toUpperCase()} to ${config.gateway.host}:${config.gateway.port ?? 49880}`);
+await requireSender(config.gateway).send(command);
+console.log(`Sent ${codeArg.toUpperCase()} ${actionArg.toUpperCase()} to ${config.gateway.host}:${config.gateway.port}`);

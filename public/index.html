@@ -122,6 +122,10 @@
                 <label>UDP-Port<input name="gateway.port" type="number" min="1" max="65535" /></label>
                 <label>Antwort-Timeout (ms)<input name="gateway.ackTimeoutMs" type="number" min="0" max="10000" /></label>
               </div>
+              <div class="two">
+                <label>Wiederholungen<input name="gateway.repeat" type="number" min="1" max="10" /></label>
+                <label>Pause je Wiederholung (ms)<input name="gateway.gapMs" type="number" min="0" max="5000" /></label>
+              </div>
               <button type="button" id="discover-btn" class="secondary">Gateway im Netzwerk suchen</button>
               <div id="config-discovery" class="candidates compact"></div>
             </fieldset>

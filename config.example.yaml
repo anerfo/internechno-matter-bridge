@@ -2,6 +2,8 @@ gateway:
   host: 192.168.178.50
   port: 49880
   ackTimeoutMs: 750
+  repeat: 2
+  gapMs: 120
 
 matter:
   id: intertechno-itgw-433-bridge

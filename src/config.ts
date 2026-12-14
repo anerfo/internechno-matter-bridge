@@ -16,6 +16,8 @@ export interface GatewayConfig {
   host: string;
   port: number;
   ackTimeoutMs: number;
+  repeat: number;
+  gapMs: number;
 }
 
 export interface MatterConfig {
@@ -55,7 +57,7 @@ const INVALID_PASSCODES = new Set([
 ]);
 
 const DEFAULTS = {
-  gateway: { host: "", port: 49880, ackTimeoutMs: 750 },
+  gateway: { host: "", port: 49880, ackTimeoutMs: 750, repeat: 2, gapMs: 120 },
   matter: {
     id: "intertechno-itgw-433-bridge",
     port: 5540,
@@ -211,6 +213,8 @@ export function parseConfigDocument(document: unknown): BridgeConfig {
       0,
       10000,
     ),
+    repeat: integerValue(gatewayRaw.repeat, "gateway.repeat", DEFAULTS.gateway.repeat, 1, 10),
+    gapMs: integerValue(gatewayRaw.gapMs, "gateway.gapMs", DEFAULTS.gateway.gapMs, 0, 5000),
   };
 
   if (document.devices !== undefined && !Array.isArray(document.devices)) {

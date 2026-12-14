@@ -1,10 +1,11 @@
 import { Endpoint, ServerNode, VendorId } from "@matter/main";
 import { BridgedDeviceBasicInformationServer } from "@matter/main/behaviors/bridged-device-basic-information";
-import { OnOffLightDevice } from "@matter/main/devices/on-off-light";
-import { OnOffPlugInUnitDevice } from "@matter/main/devices/on-off-plug-in-unit";
+import { OnOffLightDevice, OnOffLightRequirements } from "@matter/main/devices/on-off-light";
+import { OnOffPlugInUnitDevice, OnOffPlugInUnitRequirements } from "@matter/main/devices/on-off-plug-in-unit";
 import { AggregatorEndpoint } from "@matter/main/endpoints/aggregator";
 import type { BridgeConfig, DeviceConfig } from "./config.js";
-import { commandForCode, sendCommand } from "./protocol.js";
+import { commandForCode, type CommandSender } from "./protocol.js";
+import { configureSender } from "./sender.js";
 import { addEvent, type RuntimeState } from "./state.js";
 
 export interface RunningBridge {
@@ -12,10 +13,89 @@ export interface RunningBridge {
   close(): Promise<void>;
 }
 
+interface DeviceRuntime {
+  name: string;
+  code: string;
+}
+
+const deviceRuntime = new Map<number, DeviceRuntime>();
+let bridgeState: RuntimeState | undefined;
+let sender: CommandSender | undefined;
+
+function transmit(endpointNumber: number, value: boolean): void {
+  const device = deviceRuntime.get(endpointNumber);
+  const state = bridgeState;
+  if (!device || !state || !sender) return;
+
+  void sender
+    .send(commandForCode(device.code, value))
+    .then(result => {
+      state.lastCommand = {
+        at: Date.now(),
+        code: device.code,
+        on: value,
+        source: "matter",
+        ack: result.ack,
+        response: result.response,
+        rttMs: result.rttMs,
+      };
+      addEvent(
+        state,
+        "info",
+        `${device.name} (${device.code}) -> ${value ? "ON" : "OFF"}${result.ack ? " · Gateway bestätigt" : ""}`,
+      );
+      console.log(
+        `[intertechno] ${device.name} (${device.code}) -> ${value ? "ON" : "OFF"}${result.ack ? " (ack)" : ""}`,
+      );
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      state.lastCommand = {
+        at: Date.now(),
+        code: device.code,
+        on: value,
+        source: "matter",
+        ack: false,
+        error: message,
+      };
+      addEvent(state, "error", `${device.name} (${device.code}): ${message}`);
+      console.error(`[intertechno] Failed to send ${device.code} -> ${value ? "ON" : "OFF"}:`, error);
+    });
+}
+
+/**
+ * Sends on every On/Off command, even if the reported state already matches.
+ * Otherwise a command lost in the 433 MHz path could never be repeated: the
+ * bridge would keep its "off" state and silently ignore further off commands.
+ */
+class IntertechnoLightServer extends OnOffLightRequirements.OnOffServer {
+  override on(): void {
+    super.on();
+    transmit(this.endpoint.number, true);
+  }
+
+  override off(): void {
+    super.off();
+    transmit(this.endpoint.number, false);
+  }
+}
+
+class IntertechnoPlugServer extends OnOffPlugInUnitRequirements.OnOffServer {
+  override on(): void {
+    super.on();
+    transmit(this.endpoint.number, true);
+  }
+
+  override off(): void {
+    super.off();
+    transmit(this.endpoint.number, false);
+  }
+}
+
 function endpointType(device: DeviceConfig) {
   return device.type === "light"
-    ? OnOffLightDevice.with(BridgedDeviceBasicInformationServer)
-    : OnOffPlugInUnitDevice.with(BridgedDeviceBasicInformationServer);
+    ? OnOffLightDevice.with(BridgedDeviceBasicInformationServer, IntertechnoLightServer)
+    : OnOffPlugInUnitDevice.with(BridgedDeviceBasicInformationServer, IntertechnoPlugServer);
 }
 
 function refreshMatterStatus(server: ServerNode, state: RuntimeState): void {
@@ -41,7 +121,7 @@ function refreshMatterStatus(server: ServerNode, state: RuntimeState): void {
   }
 }
 
-async function addDevice(aggregator: Endpoint, config: BridgeConfig, state: RuntimeState, device: DeviceConfig) {
+async function addDevice(aggregator: Endpoint, state: RuntimeState, device: DeviceConfig) {
   const endpoint = new Endpoint(endpointType(device), {
     id: device.id,
     bridgedDeviceBasicInformation: {
@@ -55,49 +135,7 @@ async function addDevice(aggregator: Endpoint, config: BridgeConfig, state: Runt
 
   await aggregator.add(endpoint);
 
-  let ready = false;
-  endpoint.events.onOff.onOff$Changed.on(value => {
-    if (!ready) return;
-
-    void sendCommand(
-      config.gateway.host,
-      config.gateway.port,
-      commandForCode(device.code, value),
-      config.gateway.ackTimeoutMs,
-    )
-      .then(result => {
-        state.lastCommand = {
-          at: Date.now(),
-          code: device.code,
-          on: value,
-          source: "matter",
-          ack: result.ack,
-          response: result.response,
-          rttMs: result.rttMs,
-        };
-        addEvent(
-          state,
-          "info",
-          `${device.name} (${device.code}) -> ${value ? "ON" : "OFF"}${result.ack ? " · Gateway bestätigt" : ""}`,
-        );
-        console.log(
-          `[intertechno] ${device.name} (${device.code}) -> ${value ? "ON" : "OFF"}${result.ack ? " (ack)" : ""}`,
-        );
-      })
-      .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error);
-        state.lastCommand = {
-          at: Date.now(),
-          code: device.code,
-          on: value,
-          source: "matter",
-          ack: false,
-          error: message,
-        };
-        addEvent(state, "error", `${device.name} (${device.code}): ${message}`);
-        console.error(`[intertechno] Failed to send ${device.code} -> ${value ? "ON" : "OFF"}:`, error);
-      });
-  });
+  deviceRuntime.set(endpoint.number, { name: device.name, code: device.code });
 
   endpoint.events.identify.startIdentifying.on(() => {
     addEvent(state, "info", `Identify gestartet: ${device.name}`);
@@ -110,13 +148,16 @@ async function addDevice(aggregator: Endpoint, config: BridgeConfig, state: Runt
     await endpoint.set({ onOff: { onOff: device.initialState } });
   }
 
-  ready = true;
   addEvent(state, "info", `${device.type === "light" ? "Licht" : "Steckdose"} "${device.name}" als ${device.code} angelegt`);
   console.log(`[matter] Added ${device.type} "${device.name}" as ${device.code} (endpoint ${endpoint.number})`);
 }
 
 export async function startBridge(config: BridgeConfig, state: RuntimeState): Promise<RunningBridge> {
   const matter = config.matter;
+
+  bridgeState = state;
+  deviceRuntime.clear();
+  sender = configureSender(config.gateway);
 
   const server = await ServerNode.create({
     id: matter.id,
@@ -147,7 +188,7 @@ export async function startBridge(config: BridgeConfig, state: RuntimeState): Pr
   await server.add(aggregator);
 
   for (const device of config.devices) {
-    await addDevice(aggregator, config, state, device);
+    await addDevice(aggregator, state, device);
   }
 
   await server.start();

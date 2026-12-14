@@ -87,7 +87,9 @@ einem Prozessneustart wirksam.
 gateway:
   host: 192.168.178.50   # leer = automatische Suche
   port: 49880
-  ackTimeoutMs: 750
+  ackTimeoutMs: 750      # wie lange auf die Gateway-Antwort gewartet wird
+  repeat: 2              # Funkbefehl mehrfach senden (1-10)
+  gapMs: 120             # Pause zwischen den Wiederholungen
 
 matter:
   id: intertechno-itgw-433-bridge
@@ -159,6 +161,12 @@ Matter die Verbindung in `./data`; ein Neustart der Bridge ist unproblematisch.
   keine Zustandsrückmeldung. Home Assistant zeigt den zuletzt von der Bridge
   gesendeten Zustand. Wird ein Gerät zusätzlich mit einer Fernbedienung
   geschaltet, kann die Anzeige abweichen.
+- **Zuverlässiges Schalten:** Die Bridge sendet Funkbefehle grundsätzlich
+  nacheinander und wiederholt jeden Befehl (`gateway.repeat`, Standard 2) mit
+  einer kurzen Pause (`gateway.gapMs`, Standard 120 ms). Zusätzlich wird jeder
+  empfangene Matter-Befehl übertragen, auch wenn der gemeldete Zustand bereits
+  passt. So lässt sich ein im Funkweg verlorener Befehl einfach erneut senden;
+  bei Bedarf `repeat` erhöhen (z. B. auf 3) und `gapMs` beibehalten.
 - **Klassisches A1–P16-Protokoll:** Unterstützt werden die klassischen
   Intertechno-Codes A1 bis P16 (z. B. ITR-1500). Self-Learning-Geräte mit dem
   26-Bit-Code werden noch nicht unterstützt.
