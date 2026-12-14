@@ -3,8 +3,8 @@ import { BridgedDeviceBasicInformationServer } from "@matter/main/behaviors/brid
 import { OnOffLightDevice, OnOffLightRequirements } from "@matter/main/devices/on-off-light";
 import { OnOffPlugInUnitDevice, OnOffPlugInUnitRequirements } from "@matter/main/devices/on-off-plug-in-unit";
 import { AggregatorEndpoint } from "@matter/main/endpoints/aggregator";
-import type { BridgeConfig, DeviceConfig } from "./config.js";
-import { commandForCode, type CommandSender } from "./protocol.js";
+import type { BridgeConfig, DeviceConfig, DeviceProtocol } from "./config.js";
+import { buildSelfLearningCommand, commandForCode, parseSelfLearningModule, type CommandSender } from "./protocol.js";
 import { configureSender } from "./sender.js";
 import { addEvent, type RuntimeState } from "./state.js";
 
@@ -16,11 +16,23 @@ export interface RunningBridge {
 interface DeviceRuntime {
   name: string;
   code: string;
+  protocol: DeviceProtocol;
 }
 
 const deviceRuntime = new Map<number, DeviceRuntime>();
 let bridgeState: RuntimeState | undefined;
 let sender: CommandSender | undefined;
+
+function commandForRuntime(device: DeviceRuntime, value: boolean): string {
+  if (device.protocol === "selflearning") {
+    return buildSelfLearningCommand(
+      bridgeState?.config.gateway.systemCode ?? "itgw",
+      parseSelfLearningModule(device.code),
+      value,
+    );
+  }
+  return commandForCode(device.code, value);
+}
 
 function transmit(endpointNumber: number, value: boolean): void {
   const device = deviceRuntime.get(endpointNumber);
@@ -28,7 +40,7 @@ function transmit(endpointNumber: number, value: boolean): void {
   if (!device || !state || !sender) return;
 
   void sender
-    .send(commandForCode(device.code, value))
+    .send(commandForRuntime(device, value))
     .then(result => {
       state.lastCommand = {
         at: Date.now(),
@@ -135,7 +147,7 @@ async function addDevice(aggregator: Endpoint, state: RuntimeState, device: Devi
 
   await aggregator.add(endpoint);
 
-  deviceRuntime.set(endpoint.number, { name: device.name, code: device.code });
+  deviceRuntime.set(endpoint.number, { name: device.name, code: device.code, protocol: device.protocol });
 
   endpoint.events.identify.startIdentifying.on(() => {
     addEvent(state, "info", `Identify gestartet: ${device.name}`);

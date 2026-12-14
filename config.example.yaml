@@ -4,6 +4,7 @@ gateway:
   ackTimeoutMs: 750
   repeat: 2
   gapMs: 120
+  systemCode: itgw
 
 matter:
   id: intertechno-itgw-433-bridge
@@ -30,10 +31,19 @@ devices:
   - id: wohnzimmer-licht
     name: Wohnzimmer Licht
     type: light
+    protocol: classic
     code: A1
     # initialState: false
 
   - id: gartensteckdose
     name: Gartensteckdose
     type: socket
+    protocol: classic
     code: B2
+
+  # Self-Learning-Empfänger (26-Bit), Modul 1-16:
+  - id: weihnachtsbeleuchtung
+    name: Weihnachtsbeleuchtung
+    type: socket
+    protocol: selflearning
+    code: "1"

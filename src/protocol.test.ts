@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildOnOffCommand, buildShutterCommand, commandForCode, parseCode } from "./protocol.js";
+import {
+  buildOnOffCommand,
+  buildSelfLearningCommand,
+  buildShutterCommand,
+  commandForCode,
+  parseCode,
+  parseSelfLearningModule,
+} from "./protocol.js";
 
 const A1_ON =
   "0,0,6,11125,89,26,0,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,4,12,12,4,4,12,12,4,4,12,12,4,1,125,0";
@@ -31,6 +38,23 @@ test("builds the on/off switch protocol", () => {
 test("maps codes 10 to 16 correctly", () => {
   assert.equal(commandForCode("A10", true), buildOnOffCommand(0, 9, true));
   assert.equal(commandForCode("P16", false), buildOnOffCommand(15, 15, false));
+});
+
+test("builds self-learning commands", () => {
+  const itgwModule1On =
+    "0,0,6,0,256,67,0,1,10,1,1,1,5,1,1,1,5,1,5,1,1,1,5,1,1,1,1,1,5,1,1,1,5,1,1,1,5,1,1,1,5,1,5,1,1,1,1,1,5,1,1,1,5,1,1,1,5,1,1,1,5,1,1,1,5,1,5,1,1,1,1,1,5,1,5,1,1,1,5,1,1,1,1,1,5,1,5,1,1,1,5,1,1,1,1,1,5,1,1,1,5,1,1,1,5,1,5,1,1,1,1,1,5,1,1,1,5,1,5,1,1,1,1,1,5,1,1,1,5,1,1,1,5,1,1,1,5,1,39,0";
+  const itgwModule2Off =
+    "0,0,6,0,256,67,0,1,10,1,1,1,5,1,1,1,5,1,5,1,1,1,5,1,1,1,1,1,5,1,1,1,5,1,1,1,5,1,1,1,5,1,5,1,1,1,1,1,5,1,1,1,5,1,1,1,5,1,1,1,5,1,1,1,5,1,5,1,1,1,1,1,5,1,5,1,1,1,5,1,1,1,1,1,5,1,5,1,1,1,5,1,1,1,1,1,5,1,1,1,5,1,1,1,5,1,5,1,1,1,1,1,5,1,1,1,5,1,1,1,5,1,5,1,1,1,1,1,5,1,1,1,5,1,1,1,5,1,39,0";
+  assert.equal(buildSelfLearningCommand("itgw", 1, true), itgwModule1On);
+  assert.equal(buildSelfLearningCommand("itgw", 2, false), itgwModule2Off);
+});
+
+test("parses self-learning module numbers", () => {
+  assert.equal(parseSelfLearningModule("1"), 1);
+  assert.equal(parseSelfLearningModule("16"), 16);
+  assert.throws(() => parseSelfLearningModule("0"));
+  assert.throws(() => parseSelfLearningModule("17"));
+  assert.throws(() => parseSelfLearningModule("A1"));
 });
 
 test("builds the CMR-500 shutter protocol", () => {

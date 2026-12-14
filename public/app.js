@@ -185,17 +185,26 @@ function renderDeviceRows() {
     const type = document.createElement("td");
     type.textContent = typeLabel(device.type);
     const code = document.createElement("td");
-    code.textContent = device.code;
+    code.textContent = device.protocol === "selflearning" ? `SL ${device.code}` : device.code;
     const actions = document.createElement("td");
     const wrapper = document.createElement("div");
     wrapper.className = "inline-actions";
     for (const on of [true, false]) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = on ? "secondary small" : "secondary small";
+      button.className = "secondary small";
       button.textContent = on ? "ON" : "OFF";
-      button.addEventListener("click", () => testDevice(device.code, on));
+      button.addEventListener("click", () => testDevice(device.id, device.name, on));
       wrapper.append(button);
+    }
+    if (device.protocol === "selflearning") {
+      const learn = document.createElement("button");
+      learn.type = "button";
+      learn.className = "secondary small";
+      learn.textContent = "Anlernen";
+      learn.title = "Steckdose zuerst in den Anlernmodus bringen, dann 30 s senden";
+      learn.addEventListener("click", () => learnDevice(device.id, device.name));
+      wrapper.append(learn);
     }
     actions.append(wrapper);
     row.append(name, type, code, actions);
@@ -314,6 +323,7 @@ function renderConfig() {
   setFormValue("gateway.ackTimeoutMs", config.gateway.ackTimeoutMs);
   setFormValue("gateway.repeat", config.gateway.repeat);
   setFormValue("gateway.gapMs", config.gateway.gapMs);
+  setFormValue("gateway.systemCode", config.gateway.systemCode);
   setFormValue("matter.id", config.matter.id);
   setFormValue("matter.port", config.matter.port);
   setFormValue("matter.passcode", config.matter.passcode);
@@ -379,12 +389,35 @@ function createConfigDeviceRow(device = {}) {
   type.value = device.type ?? "socket";
   typeCell.append(type);
 
+  const protocolCell = document.createElement("td");
+  const protocol = document.createElement("select");
+  protocol.dataset.field = "protocol";
+  for (const [value, label] of [
+    ["classic", "Klassisch (A1-P16)"],
+    ["selflearning", "Self-Learning (1-16)"],
+  ]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    protocol.append(option);
+  }
+  protocol.value = device.protocol ?? "classic";
+  protocolCell.append(protocol);
+
   const codeCell = document.createElement("td");
   const code = document.createElement("input");
   code.dataset.field = "code";
-  code.value = device.code ?? "A1";
+  code.value = device.code ?? (device.protocol === "selflearning" ? "1" : "A1");
   code.placeholder = "A1";
   code.maxLength = 3;
+  const updateCodePlaceholder = () => {
+    const selfLearning = protocol.value === "selflearning";
+    code.placeholder = selfLearning ? "1" : "A1";
+    if (selfLearning && /^[A-P]/i.test(code.value)) code.value = "1";
+    if (!selfLearning && /^\d/.test(code.value)) code.value = "A1";
+  };
+  protocol.addEventListener("change", updateCodePlaceholder);
+  updateCodePlaceholder();
   codeCell.append(code);
 
   const idCell = document.createElement("td");
@@ -405,7 +438,7 @@ function createConfigDeviceRow(device = {}) {
   });
   actionCell.append(remove);
 
-  row.append(nameCell, typeCell, codeCell, idCell, actionCell);
+  row.append(nameCell, typeCell, protocolCell, codeCell, idCell, actionCell);
   row.addEventListener("input", markDirty);
   row.addEventListener("change", markDirty);
   return row;
@@ -431,7 +464,8 @@ function readFormConfig() {
       id: field("id"),
       name: field("name"),
       type: field("type"),
-      code: field("code").toUpperCase(),
+      protocol: field("protocol"),
+      code: field("protocol") === "selflearning" ? field("code") : field("code").toUpperCase(),
     };
     if (row.dataset.initialState !== undefined) device.initialState = row.dataset.initialState === "true";
     devices.push(device);
@@ -444,6 +478,7 @@ function readFormConfig() {
       ackTimeoutMs: number("gateway.ackTimeoutMs"),
       repeat: number("gateway.repeat"),
       gapMs: number("gateway.gapMs"),
+      systemCode: value("gateway.systemCode"),
     },
     matter: {
       id: value("matter.id"),
@@ -571,13 +606,27 @@ function useCandidate(host) {
   toast(`Gateway ${host} übernommen. Noch speichern.`);
 }
 
-async function testDevice(code, on) {
+async function testDevice(deviceId, name, on) {
   try {
     const result = await api("/api/test", {
       method: "POST",
-      body: JSON.stringify({ code, on }),
+      body: JSON.stringify({ deviceId, on }),
     });
-    toast(`${code} ${on ? "ON" : "OFF"} gesendet${result.result.ack ? " · bestätigt" : ""}`);
+    toast(`${name} ${on ? "ON" : "OFF"} gesendet${result.result.ack ? " · Gateway-Antwort" : ""}`);
+    await refreshStatus();
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function learnDevice(deviceId, name) {
+  try {
+    toast(`${name}: Anlernmodus 30 s - Steckdose muss jetzt im Lernmodus sein`);
+    const result = await api("/api/learn", {
+      method: "POST",
+      body: JSON.stringify({ deviceId, seconds: 30 }),
+    });
+    toast(`${name}: ${result.sent} Anlern-Sendungen gesendet`);
     await refreshStatus();
   } catch (error) {
     toast(error.message, true);

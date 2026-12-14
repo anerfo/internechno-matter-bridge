@@ -1,13 +1,15 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { parse, stringify } from "yaml";
-import { parseCode } from "./protocol.js";
+import { parseCode, parseSelfLearningModule } from "./protocol.js";
 
 export type DeviceType = "socket" | "light";
+export type DeviceProtocol = "classic" | "selflearning";
 
 export interface DeviceConfig {
   id: string;
   name: string;
   type: DeviceType;
+  protocol: DeviceProtocol;
   code: string;
   initialState?: boolean;
 }
@@ -18,6 +20,7 @@ export interface GatewayConfig {
   ackTimeoutMs: number;
   repeat: number;
   gapMs: number;
+  systemCode: string;
 }
 
 export interface MatterConfig {
@@ -57,7 +60,7 @@ const INVALID_PASSCODES = new Set([
 ]);
 
 const DEFAULTS = {
-  gateway: { host: "", port: 49880, ackTimeoutMs: 750, repeat: 2, gapMs: 120 },
+  gateway: { host: "", port: 49880, ackTimeoutMs: 750, repeat: 2, gapMs: 120, systemCode: "itgw" },
   matter: {
     id: "intertechno-itgw-433-bridge",
     port: 5540,
@@ -120,8 +123,16 @@ function validateDevice(value: unknown, index: number): DeviceConfig {
     throw new Error(`devices[${index}].type must be "socket" or "light"`);
   }
 
-  const code = requiredString(value.code, `devices[${index}].code`).toUpperCase();
-  parseCode(code);
+  const protocolValue = stringValue(value.protocol, `devices[${index}].protocol`, "classic");
+  if (protocolValue !== "classic" && protocolValue !== "selflearning") {
+    throw new Error(`devices[${index}].protocol must be "classic" or "selflearning"`);
+  }
+  const protocol: DeviceProtocol = protocolValue;
+
+  const rawCode = requiredString(value.code, `devices[${index}].code`);
+  const code = protocol === "classic" ? rawCode.toUpperCase() : rawCode;
+  if (protocol === "classic") parseCode(code);
+  else parseSelfLearningModule(code);
 
   let initialState: boolean | undefined;
   if (value.initialState !== undefined) {
@@ -131,7 +142,7 @@ function validateDevice(value: unknown, index: number): DeviceConfig {
     initialState = value.initialState;
   }
 
-  const device: DeviceConfig = { id, name, type, code };
+  const device: DeviceConfig = { id, name, type, protocol, code };
   if (initialState !== undefined) device.initialState = initialState;
   return device;
 }
@@ -215,7 +226,11 @@ export function parseConfigDocument(document: unknown): BridgeConfig {
     ),
     repeat: integerValue(gatewayRaw.repeat, "gateway.repeat", DEFAULTS.gateway.repeat, 1, 10),
     gapMs: integerValue(gatewayRaw.gapMs, "gateway.gapMs", DEFAULTS.gateway.gapMs, 0, 5000),
+    systemCode: stringValue(gatewayRaw.systemCode, "gateway.systemCode", DEFAULTS.gateway.systemCode) || DEFAULTS.gateway.systemCode,
   };
+  if (!/^[0-9A-Za-z#* ]{1,5}$/.test(gateway.systemCode)) {
+    throw new Error("gateway.systemCode must be 1-5 characters from 0-9, A-Z, a-z, #, * or space");
+  }
 
   if (document.devices !== undefined && !Array.isArray(document.devices)) {
     throw new Error("devices must be a list");

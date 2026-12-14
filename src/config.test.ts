@@ -19,6 +19,38 @@ test("allows an unconfigured gateway and empty devices", () => {
   assert.deepEqual(config.devices, []);
 });
 
+test("defaults devices to the classic protocol", () => {
+  const config = parseConfigDocument({
+    devices: [{ id: "a", name: "A", type: "socket", code: "a1" }],
+  });
+  assert.deepEqual(config.devices[0], { id: "a", name: "A", type: "socket", protocol: "classic", code: "A1" });
+  assert.equal(config.gateway.systemCode, "itgw");
+});
+
+test("accepts self-learning devices with a module number", () => {
+  const config = parseConfigDocument({
+    gateway: { systemCode: "home" },
+    devices: [{ id: "a", name: "A", type: "socket", protocol: "selflearning", code: "12" }],
+  });
+  assert.equal(config.devices[0].protocol, "selflearning");
+  assert.equal(config.devices[0].code, "12");
+  assert.equal(config.gateway.systemCode, "home");
+});
+
+test("rejects invalid self-learning modules and system codes", () => {
+  assert.throws(() =>
+    parseConfigDocument({
+      devices: [{ id: "a", name: "A", type: "socket", protocol: "selflearning", code: "A1" }],
+    }),
+  );
+  assert.throws(() =>
+    parseConfigDocument({
+      devices: [{ id: "a", name: "A", type: "socket", protocol: "selflearning", code: "17" }],
+    }),
+  );
+  assert.throws(() => parseConfigDocument({ gateway: { systemCode: "toolong" } }));
+});
+
 test("rejects invalid ports and device types", () => {
   assert.throws(() => parseConfigDocument({ gateway: { port: 0 } }));
   assert.throws(() =>
@@ -37,7 +69,7 @@ test("round trips a config through YAML", async () => {
     config.gateway.host = "192.168.178.50";
     config.web.username = "admin";
     config.web.password = "secret";
-    config.devices = [{ id: "wohnzimmer", name: "Wohnzimmer", type: "light", code: "A1" }];
+    config.devices = [{ id: "wohnzimmer", name: "Wohnzimmer", type: "light", protocol: "classic", code: "A1" }];
 
     await saveConfig(path, config);
     assert.deepEqual(await loadConfig(path), config);

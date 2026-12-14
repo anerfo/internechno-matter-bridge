@@ -90,6 +90,7 @@ gateway:
   ackTimeoutMs: 750      # wie lange auf die Gateway-Antwort gewartet wird
   repeat: 2              # Funkbefehl mehrfach senden (1-10)
   gapMs: 120             # Pause zwischen den Wiederholungen
+  systemCode: itgw       # Hauscode für Self-Learning-Geräte (1-5 Zeichen)
 
 matter:
   id: intertechno-itgw-433-bridge
@@ -155,6 +156,26 @@ Terminal ausgegeben. Der Pairing-Code steht auch in der Weboberfläche.
 Die Bridge muss während des Pairings laufen. Nach dem Pairing speichert
 Matter die Verbindung in `./data`; ein Neustart der Bridge ist unproblematisch.
 
+## Self-Learning-Empfänger anlernen
+
+Neuere Intertechno-Empfänger (selbstlernend, 26-Bit-Code) reagieren nicht auf
+die klassischen A1–P16-Befehle. Für sie gibt es das zweite Protokoll mit einem
+gemeinsamen `gateway.systemCode` (Standard `itgw`) und einer Modulnummer 1–16
+pro Gerät.
+
+1. Gerät in der Weboberfläche auf `Self-Learning (1-16)` stellen und eine
+   Modulnummer vergeben (`code: "1"`, `"2"`, …). Speichern und die Bridge neu
+   starten.
+2. Die Steckdose in den Anlernmodus bringen (Taste halten, bis sie blinkt).
+3. In der Statusseite beim Gerät **Anlernen** klicken. Die Bridge sendet 30 s
+   lang den Anlernrahmen.
+4. Danach sollte die Steckdose auf ON/OFF der Bridge reagieren.
+
+Der Systemcode wird nur zum Anlernen und Schalten verwendet; alle
+Self-Learning-Geräte können denselben Systemcode mit unterschiedlichen
+Modulnummern nutzen. Ein bereits vorhandener Code aus der Intertechno-App kann
+in `gateway.systemCode` eingetragen werden, wenn er bekannt ist.
+
 ## Wichtige Einschränkungen
 
 - **Keine Rückmeldung:** Das ITGW-433 sendet nur in Richtung 433 MHz. Es gibt
@@ -167,9 +188,10 @@ Matter die Verbindung in `./data`; ein Neustart der Bridge ist unproblematisch.
   empfangene Matter-Befehl übertragen, auch wenn der gemeldete Zustand bereits
   passt. So lässt sich ein im Funkweg verlorener Befehl einfach erneut senden;
   bei Bedarf `repeat` erhöhen (z. B. auf 3) und `gapMs` beibehalten.
-- **Klassisches A1–P16-Protokoll:** Unterstützt werden die klassischen
-  Intertechno-Codes A1 bis P16 (z. B. ITR-1500). Self-Learning-Geräte mit dem
-  26-Bit-Code werden noch nicht unterstützt.
+- **Zwei Funkprotokolle:** Klassische Empfänger nutzen A1–P16 (`protocol:
+  classic`). Selbstlernende 26-Bit-Empfänger nutzen `protocol: selflearning`
+  mit Modul 1–16 und dem gemeinsamen `gateway.systemCode`; siehe Abschnitt
+  „Self-Learning-Empfänger anlernen“.
 - **Nur Ein/Aus:** Dimmen wird nicht unterstützt. Für Rollläden (z. B. CMR-500)
   sind `UP`/`DOWN` zwar technisch vorhanden, aber ohne Positionsrückmeldung und
   ohne dokumentierten Stop-Code. Ein `shutter`-Gerätetyp ist deshalb noch nicht

@@ -126,6 +126,7 @@
                 <label>Wiederholungen<input name="gateway.repeat" type="number" min="1" max="10" /></label>
                 <label>Pause je Wiederholung (ms)<input name="gateway.gapMs" type="number" min="0" max="5000" /></label>
               </div>
+              <label>Self-Learning Systemcode<input name="gateway.systemCode" maxlength="5" placeholder="itgw" /></label>
               <button type="button" id="discover-btn" class="secondary">Gateway im Netzwerk suchen</button>
               <div id="config-discovery" class="candidates compact"></div>
             </fieldset>
@@ -177,7 +178,7 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>Name</th><th>Typ</th><th>Code</th><th>ID</th><th></th></tr>
+                  <tr><th>Name</th><th>Typ</th><th>Protokoll</th><th>Code</th><th>ID</th><th></th></tr>
                 </thead>
                 <tbody id="config-device-rows"></tbody>
               </table>

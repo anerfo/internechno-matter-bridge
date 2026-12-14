@@ -5,7 +5,7 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isBridgeConfigured, isGatewayConfigured, parseConfigDocument, saveConfig } from "./config.js";
 import { runDiscovery } from "./discovery.js";
-import { commandForCode } from "./protocol.js";
+import { buildSelfLearningCommand, commandForCode, parseSelfLearningModule } from "./protocol.js";
 import { requireSender } from "./sender.js";
 import { addEvent, type RuntimeState } from "./state.js";
 
@@ -85,6 +85,13 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   } catch {
     throw new HttpError(400, "Invalid JSON");
   }
+}
+
+function commandForDevice(state: RuntimeState, device: { protocol: string; code: string }, on: boolean): string {
+  if (device.protocol === "selflearning") {
+    return buildSelfLearningCommand(state.config.gateway.systemCode, parseSelfLearningModule(device.code), on);
+  }
+  return commandForCode(device.code, on);
 }
 
 function statusPayload(state: RuntimeState) {
@@ -209,17 +216,27 @@ async function handleApi(
   }
 
   if (method === "POST" && pathname === "/api/test") {
-    const body = (await readJson(request)) as { code?: unknown; on?: unknown };
-    if (typeof body.code !== "string" || typeof body.on !== "boolean") {
-      throw new HttpError(400, "code and on are required");
+    const body = (await readJson(request)) as { deviceId?: unknown; code?: unknown; on?: unknown };
+    if (typeof body.on !== "boolean") {
+      throw new HttpError(400, "on is required");
     }
     if (!isGatewayConfigured(state.config)) {
       throw new HttpError(400, "Kein Gateway konfiguriert");
     }
 
+    const device =
+      typeof body.deviceId === "string"
+        ? state.config.devices.find(candidate => candidate.id === body.deviceId)
+        : typeof body.code === "string"
+          ? state.config.devices.find(candidate => candidate.code.toUpperCase() === body.code?.toString().toUpperCase())
+          : undefined;
+    if (!device) {
+      throw new HttpError(400, "Unbekanntes Gerät");
+    }
+
     let command: string;
     try {
-      command = commandForCode(body.code, body.on);
+      command = commandForDevice(state, device, body.on);
     } catch (error) {
       throw new HttpError(400, error instanceof Error ? error.message : String(error));
     }
@@ -229,7 +246,7 @@ async function handleApi(
       const result = await requireSender(state.config.gateway).send(command);
       state.lastCommand = {
         at: started,
-        code: body.code.toUpperCase(),
+        code: device.code,
         on: body.on,
         source: "test",
         ack: result.ack,
@@ -239,22 +256,74 @@ async function handleApi(
       addEvent(
         state,
         "info",
-        `Test ${body.code.toUpperCase()} ${body.on ? "ON" : "OFF"}${result.ack ? " · Gateway bestätigt" : ""}`,
+        `Test ${device.name} (${device.code}) ${body.on ? "ON" : "OFF"}${result.ack ? " · Gateway-Antwort" : ""}`,
       );
       sendJson(response, 200, { ok: true, result });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       state.lastCommand = {
         at: started,
-        code: body.code.toUpperCase(),
+        code: device.code,
         on: body.on,
         source: "test",
         ack: false,
         error: message,
       };
-      addEvent(state, "error", `Test ${body.code.toUpperCase()} fehlgeschlagen: ${message}`);
+      addEvent(state, "error", `Test ${device.name} (${device.code}) fehlgeschlagen: ${message}`);
       throw new HttpError(502, message);
     }
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/learn") {
+    const body = (await readJson(request)) as { deviceId?: unknown; seconds?: unknown };
+    if (typeof body.deviceId !== "string") {
+      throw new HttpError(400, "deviceId is required");
+    }
+    const device = state.config.devices.find(candidate => candidate.id === body.deviceId);
+    if (!device) {
+      throw new HttpError(400, "Unbekanntes Gerät");
+    }
+    if (device.protocol !== "selflearning") {
+      throw new HttpError(400, "Anlernen ist nur für Self-Learning-Geräte verfügbar");
+    }
+    if (!isGatewayConfigured(state.config)) {
+      throw new HttpError(400, "Kein Gateway konfiguriert");
+    }
+
+    const seconds =
+      typeof body.seconds === "number" && Number.isFinite(body.seconds)
+        ? Math.min(120, Math.max(5, Math.round(body.seconds)))
+        : 30;
+    const command = commandForDevice(state, device, true);
+    const sender = requireSender(state.config.gateway);
+    const deadline = Date.now() + seconds * 1000;
+    let sent = 0;
+    let last: Awaited<ReturnType<typeof sender.send>> | undefined;
+
+    while (Date.now() < deadline) {
+      try {
+        last = await sender.send(command);
+        sent++;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        addEvent(state, "error", `Anlernen ${device.name} (${device.code}): ${message}`);
+        throw new HttpError(502, message);
+      }
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+
+    state.lastCommand = {
+      at: Date.now(),
+      code: device.code,
+      on: true,
+      source: "test",
+      ack: last?.ack ?? false,
+      response: last?.response,
+      rttMs: last?.rttMs,
+    };
+    addEvent(state, "info", `Anlernen ${device.name} (${device.code}): ${sent} Sendungen über ${seconds} s`);
+    sendJson(response, 200, { ok: true, sent, seconds });
     return;
   }
 

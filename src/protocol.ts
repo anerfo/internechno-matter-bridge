@@ -60,6 +60,86 @@ function encodeNibble(value: number): string {
   return encoded;
 }
 
+export function parseSelfLearningModule(code: string): number {
+  const match = /^(1[0-6]|[1-9])$/.exec(code.trim());
+  if (!match) {
+    throw new Error(`Invalid self-learning module "${code}". Expected 1..16.`);
+  }
+  return Number(match[1]);
+}
+
+const SL_HEAD = "0,0,6,0,256,";
+const SL_LEARN = "67,0,";
+const SL_SYNC = "1,10,";
+const SL_HIGH = "1,5,1,1,";
+const SL_LOW = "1,1,1,5,";
+const SL_STOP = "1,39,";
+const SL_END = "0";
+
+function encodeSelfLearningBits(value: number, bits: number): string {
+  let encoded = "";
+  for (let bit = bits - 1; bit >= 0; bit--) {
+    encoded += (value >>> bit) & 1 ? SL_HIGH : SL_LOW;
+  }
+  return encoded;
+}
+
+function inverse4Bits(value: number): number {
+  return (((value & 1) << 3) | ((value & 2) << 1) | ((value & 4) >> 1) | ((value >> 3) & 1)) & 0xf;
+}
+
+function selfLearningPassword(systemCode: string): number {
+  const code = systemCode.slice(0, 5);
+  let password = 0;
+
+  for (let index = 0; index < code.length; index++) {
+    const char = code.charCodeAt(index);
+    let value: number;
+
+    if (index < 4) {
+      if (char === 35) value = 63;
+      else if (char === 42) value = 62;
+      else if (char < 65) value = 52 + (char - 48);
+      else if (char < 97) value = char - 65;
+      else value = 26 + (char - 97);
+    } else {
+      value = char - 49;
+    }
+
+    password = (password + (value << (index * 6))) >>> 0;
+  }
+
+  return password;
+}
+
+/**
+ * Builds a command for Intertechno self-learning receivers (26 bit code).
+ *
+ * The same frame is used for teaching a receiver and for switching it: during
+ * pairing the receiver stores the system code and module, including the
+ * on/off bit in this frame.
+ */
+export function buildSelfLearningCommand(systemCode: string, module: number, on: boolean): string {
+  if (!/^[0-9A-Za-z#* ]{1,5}$/.test(systemCode)) {
+    throw new Error("systemCode must be 1-5 characters from 0-9, A-Z, a-z, #, * or space");
+  }
+  if (!Number.isInteger(module) || module < 1 || module > 16) {
+    throw new Error(`Invalid module ${module}. Expected 1..16.`);
+  }
+
+  return (
+    SL_HEAD +
+    SL_LEARN +
+    SL_SYNC +
+    encodeSelfLearningBits(selfLearningPassword(systemCode), 26) +
+    encodeSelfLearningBits(0, 1) +
+    encodeSelfLearningBits(on ? 1 : 0, 1) +
+    encodeSelfLearningBits(inverse4Bits(module - 1), 4) +
+    SL_STOP +
+    SL_END
+  );
+}
+
 export function buildOnOffCommand(letter: number, number: number, on: boolean): string {
   const toggle = on ? `${BIT_HIGH},${BIT_HIGH},` : `${BIT_HIGH},${BIT_LOW},`;
 
