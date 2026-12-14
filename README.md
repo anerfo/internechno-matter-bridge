@@ -91,6 +91,7 @@ gateway:
   repeat: 2              # Funkbefehl mehrfach senden (1-10)
   gapMs: 120             # Pause zwischen den Wiederholungen
   systemCode: itgw       # Hauscode für Self-Learning-Geräte (1-5 Zeichen)
+  wakeBeforeSend: true   # vor jedem Befehl per Discovery aufwecken/prüfen
 
 matter:
   id: intertechno-itgw-433-bridge

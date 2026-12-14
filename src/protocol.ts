@@ -175,6 +175,7 @@ export interface CommandSenderOptions {
   ackTimeoutMs: number;
   repeat: number;
   gapMs: number;
+  wakeBeforeSend: boolean;
 }
 
 export interface ProbeResult {
@@ -254,6 +255,7 @@ export class CommandSender {
   readonly ackTimeoutMs: number;
   readonly repeat: number;
   readonly gapMs: number;
+  readonly wakeBeforeSend: boolean;
 
   private tail: Promise<unknown> = Promise.resolve();
 
@@ -263,10 +265,18 @@ export class CommandSender {
     this.ackTimeoutMs = Math.max(0, Math.floor(options.ackTimeoutMs));
     this.repeat = Math.max(1, Math.floor(options.repeat));
     this.gapMs = Math.max(0, Math.floor(options.gapMs));
+    this.wakeBeforeSend = options.wakeBeforeSend;
   }
 
   send(command: string): Promise<SendResult> {
     const run = async (): Promise<SendResult> => {
+      if (this.wakeBeforeSend) {
+        // A round trip before the actual frame wakes the gateway's network
+        // stack and tells us whether it is reachable right now.
+        const wakeTimeout = Math.min(1500, Math.max(500, this.ackTimeoutMs));
+        await probeGateway(this.host, this.port, wakeTimeout);
+      }
+
       let last: SendResult = { ack: false, rttMs: 0 };
       for (let attempt = 0; attempt < this.repeat; attempt++) {
         const isLast = attempt === this.repeat - 1;

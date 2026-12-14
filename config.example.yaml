@@ -5,6 +5,7 @@ gateway:
   repeat: 2
   gapMs: 120
   systemCode: itgw
+  wakeBeforeSend: true
 
 matter:
   id: intertechno-itgw-433-bridge

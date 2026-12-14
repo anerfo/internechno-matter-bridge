@@ -5,7 +5,14 @@ let current: CommandSender | undefined;
 let currentKey = "";
 
 function keyOf(gateway: GatewayConfig): string {
-  return [gateway.host, gateway.port, gateway.ackTimeoutMs, gateway.repeat, gateway.gapMs].join("|");
+  return [
+    gateway.host,
+    gateway.port,
+    gateway.ackTimeoutMs,
+    gateway.repeat,
+    gateway.gapMs,
+    gateway.wakeBeforeSend,
+  ].join("|");
 }
 
 export function configureSender(gateway: GatewayConfig): CommandSender | undefined {

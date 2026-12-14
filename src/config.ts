@@ -21,6 +21,7 @@ export interface GatewayConfig {
   repeat: number;
   gapMs: number;
   systemCode: string;
+  wakeBeforeSend: boolean;
 }
 
 export interface MatterConfig {
@@ -60,7 +61,7 @@ const INVALID_PASSCODES = new Set([
 ]);
 
 const DEFAULTS = {
-  gateway: { host: "", port: 49880, ackTimeoutMs: 750, repeat: 2, gapMs: 120, systemCode: "itgw" },
+  gateway: { host: "", port: 49880, ackTimeoutMs: 750, repeat: 2, gapMs: 120, systemCode: "itgw", wakeBeforeSend: true },
   matter: {
     id: "intertechno-itgw-433-bridge",
     port: 5540,
@@ -95,6 +96,12 @@ function assertInteger(value: unknown, name: string, min: number, max: number): 
 
 function integerValue(value: unknown, name: string, fallback: number, min: number, max: number): number {
   return value === undefined ? fallback : assertInteger(value, name, min, max);
+}
+
+function booleanValue(value: unknown, name: string, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  if (typeof value !== "boolean") throw new Error(`${name} must be a boolean`);
+  return value;
 }
 
 function stringValue(value: unknown, name: string, fallback = ""): string {
@@ -227,6 +234,7 @@ export function parseConfigDocument(document: unknown): BridgeConfig {
     repeat: integerValue(gatewayRaw.repeat, "gateway.repeat", DEFAULTS.gateway.repeat, 1, 10),
     gapMs: integerValue(gatewayRaw.gapMs, "gateway.gapMs", DEFAULTS.gateway.gapMs, 0, 5000),
     systemCode: stringValue(gatewayRaw.systemCode, "gateway.systemCode", DEFAULTS.gateway.systemCode) || DEFAULTS.gateway.systemCode,
+    wakeBeforeSend: booleanValue(gatewayRaw.wakeBeforeSend, "gateway.wakeBeforeSend", DEFAULTS.gateway.wakeBeforeSend),
   };
   if (!/^[0-9A-Za-z#* ]{1,5}$/.test(gateway.systemCode)) {
     throw new Error("gateway.systemCode must be 1-5 characters from 0-9, A-Z, a-z, #, * or space");

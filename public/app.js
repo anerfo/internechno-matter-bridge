@@ -315,6 +315,11 @@ function setFormValue(name, value) {
   if (element) element.value = value ?? "";
 }
 
+function setFormChecked(name, checked) {
+  const element = form.elements.namedItem(name);
+  if (element) element.checked = Boolean(checked);
+}
+
 function renderConfig() {
   if (!config) return;
 
@@ -324,6 +329,7 @@ function renderConfig() {
   setFormValue("gateway.repeat", config.gateway.repeat);
   setFormValue("gateway.gapMs", config.gateway.gapMs);
   setFormValue("gateway.systemCode", config.gateway.systemCode);
+  setFormChecked("gateway.wakeBeforeSend", config.gateway.wakeBeforeSend);
   setFormValue("matter.id", config.matter.id);
   setFormValue("matter.port", config.matter.port);
   setFormValue("matter.passcode", config.matter.passcode);
@@ -455,6 +461,7 @@ function readFormConfig() {
     return element ? String(element.value).trim() : "";
   };
   const number = name => Number(value(name));
+  const checked = name => Boolean(form.elements.namedItem(name)?.checked);
 
   const devices = [];
   for (const row of $$("#config-device-rows tr")) {
@@ -479,6 +486,7 @@ function readFormConfig() {
       repeat: number("gateway.repeat"),
       gapMs: number("gateway.gapMs"),
       systemCode: value("gateway.systemCode"),
+      wakeBeforeSend: checked("gateway.wakeBeforeSend"),
     },
     matter: {
       id: value("matter.id"),
